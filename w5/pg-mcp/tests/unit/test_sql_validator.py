@@ -299,6 +299,22 @@ class TestSensitiveResources:
             validator.validate_or_raise(sql)
         assert "passwords" in str(exc_info.value).lower()
 
+    def test_blocked_tables_loaded_from_security_config(self) -> None:
+        """Validator should honor SecurityConfig.blocked_tables when ctor args omitted."""
+        config = SecurityConfig(blocked_tables=["credentials"])
+        validator = SQLValidator(config=config)
+
+        with pytest.raises(SecurityViolationError) as exc_info:
+            validator.validate_or_raise("SELECT * FROM credentials")
+        assert "credentials" in str(exc_info.value).lower()
+
+    def test_allow_explain_from_security_config(self) -> None:
+        """allow_explain should default from SecurityConfig."""
+        config = SecurityConfig(allow_explain=True)
+        validator = SQLValidator(config=config)
+        # Should not raise when EXPLAIN is allowed
+        validator.validate_or_raise("EXPLAIN SELECT 1")
+
     def test_blocked_table_in_join(self) -> None:
         """Test blocked table in JOIN is rejected."""
         config = SecurityConfig()

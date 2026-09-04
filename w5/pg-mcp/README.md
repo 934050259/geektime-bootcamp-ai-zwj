@@ -16,6 +16,15 @@
 - **生产就绪**：连接池管理、熔断器、限流、全面的指标收集
 - **MCP 兼容**：支持 Claude Desktop 和任何 MCP 兼容客户端
 
+## 架构示意
+
+| 多库与安全路由 | 弹性与可观测请求路径 |
+| --- | --- |
+| ![Multi-DB Security](assets/pg-mcp-multi-db-security.png) | ![Resilience Observability](assets/pg-mcp-resilience-observability.png) |
+
+- 按解析出的库名选择对应 `SQLExecutor`，并强制 `blocked_tables` / `blocked_columns` / EXPLAIN 策略
+- 请求路径串联限流、熔断、重试退避，并输出 Metrics / Tracing / `health` 检查
+
 ## 快速开始
 
 ### 前置条件

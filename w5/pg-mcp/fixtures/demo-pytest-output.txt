@@ -1,0 +1,15 @@
+﻿============================= test session starts =============================
+platform win32 -- Python 3.11.5, pytest-9.1.1, pluggy-1.6.0 -- D:\conda\python.exe
+cachedir: .pytest_cache
+rootdir: E:\AI_APP\geektime-bootcamp-ai\w5\pg-mcp
+configfile: pyproject.toml
+plugins: anyio-4.13.0, asyncio-1.4.0
+asyncio: mode=Mode.AUTO, debug=False, asyncio_default_fixture_loop_scope=None, asyncio_default_test_loop_scope=function
+collecting ... collected 60 items / 56 deselected / 4 selected
+
+tests/unit/test_orchestrator.py::TestMultiDatabaseExecutorSelection::test_uses_executor_for_resolved_database PASSED [ 25%]
+tests/unit/test_orchestrator.py::TestQuestionLengthGuard::test_rejects_oversized_question PASSED [ 50%]
+tests/unit/test_sql_validator.py::TestSensitiveResources::test_blocked_tables_loaded_from_security_config PASSED [ 75%]
+tests/unit/test_sql_validator.py::TestSensitiveResources::test_allow_explain_from_security_config PASSED [100%]
+
+====================== 4 passed, 56 deselected in 1.96s =======================

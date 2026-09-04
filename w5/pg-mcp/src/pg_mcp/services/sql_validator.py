@@ -79,20 +79,27 @@ class SQLValidator:
         config: SecurityConfig,
         blocked_tables: list[str] | None = None,
         blocked_columns: list[str] | None = None,
-        allow_explain: bool = False,
+        allow_explain: bool | None = None,
     ) -> None:
         """Initialize SQL validator.
 
         Args:
             config: Security configuration containing blocked functions and settings.
-            blocked_tables: Optional list of table names to block access to.
-            blocked_columns: Optional list of column names to block access to.
-            allow_explain: Whether to allow EXPLAIN statements.
+            blocked_tables: Optional list of table names to block. Defaults to
+                ``config.blocked_tables`` when omitted.
+            blocked_columns: Optional list of column names to block. Defaults to
+                ``config.blocked_columns`` when omitted.
+            allow_explain: Whether to allow EXPLAIN statements. Defaults to
+                ``config.allow_explain`` when omitted.
         """
         self.config = config
-        self.blocked_tables = {t.lower() for t in (blocked_tables or [])}
-        self.blocked_columns = {c.lower() for c in (blocked_columns or [])}
-        self.allow_explain = allow_explain
+        tables = blocked_tables if blocked_tables is not None else config.blocked_tables
+        columns = blocked_columns if blocked_columns is not None else config.blocked_columns
+        self.blocked_tables = {t.lower() for t in tables}
+        self.blocked_columns = {c.lower() for c in columns}
+        self.allow_explain = (
+            allow_explain if allow_explain is not None else config.allow_explain
+        )
 
         # Combine built-in dangerous functions with custom blocked functions
         self.blocked_functions = self.BUILTIN_DANGEROUS_FUNCTIONS | {

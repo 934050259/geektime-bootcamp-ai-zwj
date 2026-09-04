@@ -24,6 +24,15 @@ from pg_mcp.models.schema import ColumnInfo, DatabaseSchema, TableInfo
 from pg_mcp.resilience.circuit_breaker import CircuitState
 from pg_mcp.services.orchestrator import QueryOrchestrator
 
+def _executors_for_pools(pools: dict, executor=None) -> dict:
+    """Build sql_executors map aligned with pool names."""
+    result = {}
+    for name in pools:
+        result[name] = executor if executor is not None else MagicMock()
+    return result
+
+
+
 
 class TestDatabaseResolution:
     """Test database name resolution logic."""
@@ -42,7 +51,7 @@ class TestDatabaseResolution:
         return QueryOrchestrator(
             sql_generator=MagicMock(),
             sql_validator=MagicMock(),
-            sql_executor=MagicMock(),
+            sql_executors=_executors_for_pools(mock_pools),
             result_validator=MagicMock(),
             schema_cache=MagicMock(),
             pools=mock_pools,
@@ -69,7 +78,7 @@ class TestDatabaseResolution:
         orchestrator = QueryOrchestrator(
             sql_generator=MagicMock(),
             sql_validator=MagicMock(),
-            sql_executor=MagicMock(),
+            sql_executors=_executors_for_pools({"only_db": MagicMock()}),
             result_validator=MagicMock(),
             schema_cache=MagicMock(),
             pools={"only_db": MagicMock()},
@@ -95,7 +104,7 @@ class TestDatabaseResolution:
         orchestrator = QueryOrchestrator(
             sql_generator=MagicMock(),
             sql_validator=MagicMock(),
-            sql_executor=MagicMock(),
+            sql_executors=_executors_for_pools({}),
             result_validator=MagicMock(),
             schema_cache=MagicMock(),
             pools={},
@@ -152,7 +161,7 @@ class TestSQLGenerationWithRetry:
         orchestrator = QueryOrchestrator(
             sql_generator=mock_generator,
             sql_validator=mock_validator,
-            sql_executor=MagicMock(),
+            sql_executors=_executors_for_pools({"test_db": MagicMock()}),
             result_validator=MagicMock(),
             schema_cache=MagicMock(),
             pools={"test_db": MagicMock()},
@@ -196,7 +205,7 @@ class TestSQLGenerationWithRetry:
         orchestrator = QueryOrchestrator(
             sql_generator=mock_generator,
             sql_validator=mock_validator,
-            sql_executor=MagicMock(),
+            sql_executors=_executors_for_pools({"test_db": MagicMock()}),
             result_validator=MagicMock(),
             schema_cache=MagicMock(),
             pools={"test_db": MagicMock()},
@@ -237,7 +246,7 @@ class TestSQLGenerationWithRetry:
         orchestrator = QueryOrchestrator(
             sql_generator=mock_generator,
             sql_validator=mock_validator,
-            sql_executor=MagicMock(),
+            sql_executors=_executors_for_pools({"test_db": MagicMock()}),
             result_validator=MagicMock(),
             schema_cache=MagicMock(),
             pools={"test_db": MagicMock()},
@@ -264,7 +273,7 @@ class TestSQLGenerationWithRetry:
         orchestrator = QueryOrchestrator(
             sql_generator=AsyncMock(),
             sql_validator=MagicMock(),
-            sql_executor=MagicMock(),
+            sql_executors=_executors_for_pools({"test_db": MagicMock()}),
             result_validator=MagicMock(),
             schema_cache=MagicMock(),
             pools={"test_db": MagicMock()},
@@ -296,7 +305,7 @@ class TestSQLGenerationWithRetry:
         orchestrator = QueryOrchestrator(
             sql_generator=mock_generator,
             sql_validator=MagicMock(),
-            sql_executor=MagicMock(),
+            sql_executors=_executors_for_pools({"test_db": MagicMock()}),
             result_validator=MagicMock(),
             schema_cache=MagicMock(),
             pools={"test_db": MagicMock()},
@@ -332,7 +341,7 @@ class TestResultValidation:
         orchestrator = QueryOrchestrator(
             sql_generator=MagicMock(),
             sql_validator=MagicMock(),
-            sql_executor=MagicMock(),
+            sql_executors=_executors_for_pools({"test_db": MagicMock()}),
             result_validator=mock_validator,
             schema_cache=MagicMock(),
             pools={"test_db": MagicMock()},
@@ -359,7 +368,7 @@ class TestResultValidation:
         orchestrator = QueryOrchestrator(
             sql_generator=MagicMock(),
             sql_validator=MagicMock(),
-            sql_executor=MagicMock(),
+            sql_executors=_executors_for_pools({"test_db": MagicMock()}),
             result_validator=mock_validator,
             schema_cache=MagicMock(),
             pools={"test_db": MagicMock()},
@@ -387,7 +396,7 @@ class TestResultValidation:
         orchestrator = QueryOrchestrator(
             sql_generator=MagicMock(),
             sql_validator=MagicMock(),
-            sql_executor=MagicMock(),
+            sql_executors=_executors_for_pools({"test_db": MagicMock()}),
             result_validator=mock_validator,
             schema_cache=MagicMock(),
             pools={"test_db": MagicMock()},
@@ -395,7 +404,7 @@ class TestResultValidation:
             validation_config=ValidationConfig(enabled=True),
         )
 
-        # Should not raise, returns default confidence
+        # Should not raise; returns low confidence instead of inflating to 100
         confidence = await orchestrator._validate_results_safely(
             question="Count users",
             sql="SELECT COUNT(*) FROM users",
@@ -404,7 +413,7 @@ class TestResultValidation:
             request_id="test-123",
         )
 
-        assert confidence == 100
+        assert confidence == 0
 
 
 class TestExecuteQueryFlow:
@@ -453,7 +462,7 @@ class TestExecuteQueryFlow:
         orchestrator = QueryOrchestrator(
             sql_generator=mock_generator,
             sql_validator=mock_validator,
-            sql_executor=MagicMock(),
+            sql_executors=_executors_for_pools({"test_db": MagicMock()}),
             result_validator=MagicMock(),
             schema_cache=mock_cache,
             pools={"test_db": MagicMock()},
@@ -510,7 +519,7 @@ class TestExecuteQueryFlow:
         orchestrator = QueryOrchestrator(
             sql_generator=mock_generator,
             sql_validator=mock_validator,
-            sql_executor=mock_executor,
+            sql_executors=_executors_for_pools({"test_db": MagicMock()}, mock_executor),
             result_validator=mock_result_validator,
             schema_cache=mock_cache,
             pools={"test_db": MagicMock()},
@@ -561,7 +570,7 @@ class TestExecuteQueryFlow:
         orchestrator = QueryOrchestrator(
             sql_generator=mock_generator,
             sql_validator=mock_validator,
-            sql_executor=MagicMock(),
+            sql_executors=_executors_for_pools({"test_db": mock_pool}),
             result_validator=MagicMock(),
             schema_cache=mock_cache,
             pools={"test_db": mock_pool},
@@ -592,7 +601,7 @@ class TestExecuteQueryFlow:
         orchestrator = QueryOrchestrator(
             sql_generator=MagicMock(),
             sql_validator=MagicMock(),
-            sql_executor=MagicMock(),
+            sql_executors=_executors_for_pools({"test_db": MagicMock()}),
             result_validator=MagicMock(),
             schema_cache=mock_cache,
             pools={"test_db": MagicMock()},
@@ -636,7 +645,7 @@ class TestExecuteQueryFlow:
         orchestrator = QueryOrchestrator(
             sql_generator=mock_generator,
             sql_validator=mock_validator,
-            sql_executor=MagicMock(),
+            sql_executors=_executors_for_pools({"test_db": MagicMock()}),
             result_validator=MagicMock(),
             schema_cache=mock_cache,
             pools={"test_db": MagicMock()},
@@ -677,7 +686,7 @@ class TestExecuteQueryFlow:
         orchestrator = QueryOrchestrator(
             sql_generator=mock_generator,
             sql_validator=mock_validator,
-            sql_executor=mock_executor,
+            sql_executors=_executors_for_pools({"test_db": MagicMock()}, mock_executor),
             result_validator=MagicMock(),
             schema_cache=mock_cache,
             pools={"test_db": MagicMock()},
@@ -709,7 +718,7 @@ class TestExecuteQueryFlow:
         orchestrator = QueryOrchestrator(
             sql_generator=MagicMock(),
             sql_validator=MagicMock(),
-            sql_executor=MagicMock(),
+            sql_executors=_executors_for_pools({"test_db": MagicMock()}),
             result_validator=MagicMock(),
             schema_cache=mock_cache,
             pools={"test_db": MagicMock()},
@@ -747,7 +756,7 @@ class TestExecuteQueryFlow:
         orchestrator = QueryOrchestrator(
             sql_generator=mock_generator,
             sql_validator=mock_validator,
-            sql_executor=MagicMock(),
+            sql_executors=_executors_for_pools({"only_db": MagicMock()}),
             result_validator=MagicMock(),
             schema_cache=mock_cache,
             pools={"only_db": MagicMock()},  # Only one database
@@ -767,3 +776,202 @@ class TestExecuteQueryFlow:
         assert response.success is True
         # Verify schema was fetched for auto-selected database
         mock_cache.get.assert_called_once_with("only_db")
+
+
+class TestMultiDatabaseExecutorSelection:
+    """Ensure resolved DB name selects the matching executor."""
+
+    @pytest.mark.asyncio
+    async def test_uses_executor_for_resolved_database(self) -> None:
+        schema = DatabaseSchema(database_name="db_b", tables=[], version="15.0")
+        mock_cache = MagicMock()
+        mock_cache.get.return_value = schema
+
+        mock_generator = AsyncMock()
+        mock_generator.generate.return_value = "SELECT 1;"
+        mock_validator = MagicMock()
+        mock_validator.validate_or_raise.return_value = None
+
+        executor_a = AsyncMock()
+        executor_a.execute.return_value = ([{"x": 1}], 1)
+        executor_b = AsyncMock()
+        executor_b.execute.return_value = ([{"y": 2}], 1)
+
+        orchestrator = QueryOrchestrator(
+            sql_generator=mock_generator,
+            sql_validator=mock_validator,
+            sql_executors={"db_a": executor_a, "db_b": executor_b},
+            result_validator=MagicMock(),
+            schema_cache=mock_cache,
+            pools={"db_a": MagicMock(), "db_b": MagicMock()},
+            resilience_config=ResilienceConfig(max_retries=0),
+            validation_config=ValidationConfig(enabled=False),
+        )
+
+        response = await orchestrator.execute_query(
+            QueryRequest(
+                question="Count rows",
+                database="db_b",
+                return_type=ReturnType.RESULT,
+            )
+        )
+
+        assert response.success is True
+        executor_b.execute.assert_awaited_once()
+        executor_a.execute.assert_not_called()
+        assert response.data is not None
+        assert response.data.rows == [{"y": 2}]
+
+
+class TestQuestionLengthGuard:
+    """Input length validation before LLM calls."""
+
+    @pytest.mark.asyncio
+    async def test_rejects_oversized_question(self) -> None:
+        orchestrator = QueryOrchestrator(
+            sql_generator=AsyncMock(),
+            sql_validator=MagicMock(),
+            sql_executors=_executors_for_pools({"db1": MagicMock()}),
+            result_validator=MagicMock(),
+            schema_cache=MagicMock(),
+            pools={"db1": MagicMock()},
+            resilience_config=ResilienceConfig(),
+            validation_config=ValidationConfig(max_question_length=10),
+        )
+
+        response = await orchestrator.execute_query(
+            QueryRequest(
+                question="this question is definitely too long",
+                database="db1",
+                return_type=ReturnType.SQL,
+            )
+        )
+
+        assert response.success is False
+        assert response.error is not None
+        assert response.error.code == "question_too_long"
+        orchestrator.sql_generator.generate.assert_not_called()
+
+
+class TestRateLimitingAndMetrics:
+    """Rate limiter and metrics integration on the request path."""
+
+    @pytest.mark.asyncio
+    async def test_llm_rate_limit_exceeded_returns_error(self) -> None:
+        from contextlib import asynccontextmanager
+
+        from pg_mcp.models.schema import DatabaseSchema
+
+        schema = DatabaseSchema(database_name="db1", tables=[], version="15.0")
+        mock_cache = MagicMock()
+        mock_cache.get.return_value = schema
+
+        @asynccontextmanager
+        async def always_timeout(**_kwargs):
+            raise TimeoutError("no llm slots")
+            yield  # pragma: no cover
+
+        rate_limiter = MagicMock()
+        rate_limiter.for_llm = always_timeout
+
+        orchestrator = QueryOrchestrator(
+            sql_generator=AsyncMock(),
+            sql_validator=MagicMock(),
+            sql_executors=_executors_for_pools({"db1": MagicMock()}),
+            result_validator=MagicMock(),
+            schema_cache=mock_cache,
+            pools={"db1": MagicMock()},
+            resilience_config=ResilienceConfig(rate_limit_timeout=1.0),
+            validation_config=ValidationConfig(),
+            rate_limiter=rate_limiter,
+        )
+
+        response = await orchestrator.execute_query(
+            QueryRequest(question="Count users", database="db1", return_type=ReturnType.SQL)
+        )
+
+        assert response.success is False
+        assert response.error is not None
+        assert response.error.code == "rate_limit_exceeded"
+
+    @pytest.mark.asyncio
+    async def test_metrics_recorded_on_success(self) -> None:
+        from pg_mcp.models.schema import DatabaseSchema
+        from pg_mcp.observability.metrics import MetricsCollector
+
+        schema = DatabaseSchema(database_name="db1", tables=[], version="15.0")
+        mock_cache = MagicMock()
+        mock_cache.get.return_value = schema
+
+        mock_generator = AsyncMock()
+        mock_generator.generate.return_value = "SELECT 1;"
+        mock_validator = MagicMock()
+        mock_validator.validate_or_raise.return_value = None
+
+        metrics = MagicMock(spec=MetricsCollector)
+        metrics.query_duration = MagicMock()
+
+        orchestrator = QueryOrchestrator(
+            sql_generator=mock_generator,
+            sql_validator=mock_validator,
+            sql_executors=_executors_for_pools({"db1": MagicMock()}),
+            result_validator=MagicMock(),
+            schema_cache=mock_cache,
+            pools={"db1": MagicMock()},
+            resilience_config=ResilienceConfig(max_retries=0),
+            validation_config=ValidationConfig(enabled=False),
+            metrics=metrics,
+        )
+
+        response = await orchestrator.execute_query(
+            QueryRequest(question="ping", database="db1", return_type=ReturnType.SQL)
+        )
+
+        assert response.success is True
+        metrics.increment_query_request.assert_called()
+        metrics.increment_llm_call.assert_called_with("generate_sql")
+
+    @pytest.mark.asyncio
+    async def test_low_confidence_is_preserved(self) -> None:
+        from pg_mcp.models.schema import DatabaseSchema
+
+        schema = DatabaseSchema(database_name="db1", tables=[], version="15.0")
+        mock_cache = MagicMock()
+        mock_cache.get.return_value = schema
+
+        mock_generator = AsyncMock()
+        mock_generator.generate.return_value = "SELECT 1 AS n;"
+        mock_validator = MagicMock()
+        mock_validator.validate_or_raise.return_value = None
+
+        mock_executor = AsyncMock()
+        mock_executor.execute.return_value = ([{"n": 1}], 1)
+
+        mock_result_validator = AsyncMock()
+        mock_result_validator.validate.return_value = ResultValidationResult(
+            confidence=40,
+            explanation="Weak match",
+            suggestion="Refine the question",
+            is_acceptable=False,
+        )
+
+        orchestrator = QueryOrchestrator(
+            sql_generator=mock_generator,
+            sql_validator=mock_validator,
+            sql_executors={"db1": mock_executor},
+            result_validator=mock_result_validator,
+            schema_cache=mock_cache,
+            pools={"db1": MagicMock()},
+            resilience_config=ResilienceConfig(max_retries=0),
+            validation_config=ValidationConfig(
+                enabled=True,
+                min_confidence_score=70,
+            ),
+        )
+
+        response = await orchestrator.execute_query(
+            QueryRequest(question="How many?", database="db1", return_type=ReturnType.RESULT)
+        )
+
+        assert response.success is True
+        assert response.confidence == 40

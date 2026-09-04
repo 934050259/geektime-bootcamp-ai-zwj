@@ -162,6 +162,9 @@ class TestSecurityConfig:
         assert config.max_execution_time == 30.0
         assert "pg_sleep" in config.blocked_functions
         assert "pg_read_file" in config.blocked_functions
+        assert config.blocked_tables == []
+        assert config.blocked_columns == []
+        assert config.allow_explain is False
 
     def test_custom_blocked_functions(self) -> None:
         """Test custom blocked functions."""
@@ -169,6 +172,28 @@ class TestSecurityConfig:
             blocked_functions=["func1", "func2"],
         )
         assert config.blocked_functions == ["func1", "func2"]
+
+    def test_blocked_tables_and_columns(self) -> None:
+        """Test blocked tables/columns and allow_explain."""
+        config = SecurityConfig(
+            blocked_tables=["secrets", "credentials"],
+            blocked_columns=["password_hash", "api_key"],
+            allow_explain=True,
+        )
+        assert config.blocked_tables == ["secrets", "credentials"]
+        assert config.blocked_columns == ["password_hash", "api_key"]
+        assert config.allow_explain is True
+
+    def test_parse_blocked_lists_from_string(self) -> None:
+        """Test parsing blocked lists from comma-separated strings."""
+        config = SecurityConfig(
+            blocked_functions="func1, func2, func3",  # type: ignore
+            blocked_tables="a, b",  # type: ignore
+            blocked_columns="c,d",  # type: ignore
+        )
+        assert "func1" in config.blocked_functions
+        assert config.blocked_tables == ["a", "b"]
+        assert config.blocked_columns == ["c", "d"]
 
     def test_parse_blocked_functions_from_string(self) -> None:
         """Test parsing blocked functions from comma-separated string."""
@@ -261,6 +286,8 @@ class TestResilienceConfig:
         assert config.backoff_factor == 2.0
         assert config.circuit_breaker_threshold == 5
         assert config.circuit_breaker_timeout == 60.0
+        assert config.max_concurrent_queries == 10
+        assert config.max_concurrent_llm_calls == 5
 
     def test_custom_values(self) -> None:
         """Test custom configuration values."""
@@ -268,10 +295,14 @@ class TestResilienceConfig:
             max_retries=5,
             retry_delay=2.0,
             backoff_factor=3.0,
+            max_concurrent_queries=20,
+            max_concurrent_llm_calls=8,
         )
         assert config.max_retries == 5
         assert config.retry_delay == 2.0
         assert config.backoff_factor == 3.0
+        assert config.max_concurrent_queries == 20
+        assert config.max_concurrent_llm_calls == 8
 
     def test_invalid_values(self) -> None:
         """Test invalid values are rejected."""
@@ -292,7 +323,7 @@ class TestObservabilityConfig:
         # 生产环境应该通过环境变量显式设置
         assert config.metrics_port == 9090
         assert config.log_level == "INFO"
-        assert config.log_format == "json"
+        assert config.log_format == "text"
 
     def test_custom_values(self) -> None:
         """Test custom configuration values."""
@@ -326,12 +357,39 @@ class TestSettings:
         settings = Settings(openai=OpenAIConfig(api_key="sk-test"))
         assert settings.environment == "development"
         assert settings.database is not None
+        assert len(settings.databases) == 1
+        assert settings.databases[0].name == settings.database.name
         assert settings.openai is not None
         assert settings.security is not None
         assert settings.validation is not None
         assert settings.cache is not None
         assert settings.resilience is not None
         assert settings.observability is not None
+
+    def test_multi_database_list(self) -> None:
+        """Test explicit multi-database configuration."""
+        settings = Settings(
+            openai=OpenAIConfig(api_key="sk-test"),
+            databases=[
+                DatabaseConfig(name="blog_small", host="localhost"),
+                DatabaseConfig(name="ecommerce_medium", host="localhost"),
+            ],
+        )
+        assert len(settings.databases) == 2
+        assert settings.get_database_config("blog_small").name == "blog_small"
+        with pytest.raises(KeyError):
+            settings.get_database_config("missing")
+
+    def test_duplicate_database_names_rejected(self) -> None:
+        """Test that duplicate database names are rejected."""
+        with pytest.raises(ValidationError, match="unique"):
+            Settings(
+                openai=OpenAIConfig(api_key="sk-test"),
+                databases=[
+                    DatabaseConfig(name="same"),
+                    DatabaseConfig(name="same"),
+                ],
+            )
 
     def test_is_production(self) -> None:
         """Test production environment check."""

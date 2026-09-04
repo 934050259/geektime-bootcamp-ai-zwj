@@ -1,0 +1,189 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>pg-mcp 实际运行效果</title>
+  <style>
+    :root {
+      --bg: #f4f7f5;
+      --ink: #1a2b24;
+      --muted: #5a6f66;
+      --ok: #1f7a4d;
+      --ok-bg: #e6f5ec;
+      --bad: #a33b2b;
+      --bad-bg: #fceceb;
+      --line: #d5e0da;
+      --card: #ffffff;
+      --accent: #0f6b5c;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+      background:
+        radial-gradient(circle at 10% 0%, #dceee7 0%, transparent 40%),
+        radial-gradient(circle at 90% 20%, #e8eef2 0%, transparent 35%),
+        var(--bg);
+      color: var(--ink);
+      padding: 36px 40px 48px;
+    }
+    h1 {
+      margin: 0 0 6px;
+      font-size: 28px;
+      letter-spacing: -0.02em;
+    }
+    .sub {
+      margin: 0 0 28px;
+      color: var(--muted);
+      font-size: 14px;
+    }
+    .grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 20px;
+    }
+    section {
+      background: var(--card);
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      padding: 18px 20px;
+    }
+    section h2 {
+      margin: 0 0 12px;
+      font-size: 16px;
+      color: var(--accent);
+    }
+    .chips { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 8px; }
+    .chip {
+      background: #eef6f3;
+      border: 1px solid #c9e0d7;
+      color: var(--accent);
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-size: 13px;
+      font-family: ui-monospace, Consolas, monospace;
+    }
+    table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    th, td { text-align: left; padding: 8px 6px; border-bottom: 1px solid var(--line); vertical-align: top; }
+    th { color: var(--muted); font-weight: 600; }
+    code {
+      font-family: ui-monospace, Consolas, monospace;
+      font-size: 12px;
+      background: #f0f4f2;
+      padding: 1px 5px;
+      border-radius: 4px;
+    }
+    .badge {
+      display: inline-block;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 600;
+    }
+    .badge.ok { background: var(--ok-bg); color: var(--ok); }
+    .badge.bad { background: var(--bad-bg); color: var(--bad); }
+    pre {
+      margin: 0;
+      background: #12201b;
+      color: #d7efe4;
+      padding: 14px 16px;
+      border-radius: 10px;
+      font-size: 12px;
+      line-height: 1.45;
+      overflow: auto;
+      max-height: 280px;
+    }
+    .meta { font-size: 12px; color: var(--muted); margin-top: 10px; }
+    .full { grid-column: 1 / -1; }
+    .kv { display: grid; grid-template-columns: 180px 1fr; gap: 6px 12px; font-size: 13px; }
+    .kv span:nth-child(odd) { color: var(--muted); }
+  </style>
+</head>
+<body>
+  <h1>pg-mcp 实际运行效果（代码直出）</h1>
+  <p class="sub">数据来源：本机直接调用 <code>SQLValidator</code> / <code>QueryOrchestrator</code> / <code>Settings</code>，非示意稿。</p>
+
+  <div class="grid">
+    <section>
+      <h2>1. 多库配置 Settings.databases</h2>
+      <div class="chips">
+        <span class="chip">blog_small</span>
+        <span class="chip">ecommerce_medium</span>
+        <span class="chip">saas_crm_large</span>
+      </div>
+      <div class="kv" style="margin-top:12px">
+        <span>blocked_tables</span><span><code>credentials</code>, <code>secrets</code></span>
+        <span>blocked_columns</span><span><code>password_hash</code></span>
+        <span>allow_explain</span><span><code>false</code></span>
+      </div>
+    </section>
+
+    <section>
+      <h2>2. 多库路由（请求 ecommerce_medium）</h2>
+      <div class="kv">
+        <span>requested_database</span><span><code>ecommerce_medium</code></span>
+        <span>blog_small executor</span><span><span class="badge ok">未调用 (0)</span></span>
+        <span>ecommerce executor</span><span><span class="badge ok">已调用 (1)</span></span>
+        <span>generated_sql</span><span><code>SELECT COUNT(*) AS c FROM orders;</code></span>
+        <span>result rows</span><span><code>[{"c": 1284}]</code></span>
+      </div>
+      <p class="meta">结论：解析到的库名驱动对应 SQLExecutor，未误打到 blog_small。</p>
+    </section>
+
+    <section class="full">
+      <h2>3. 安全策略实际拦截（SQLValidator）</h2>
+      <table>
+        <thead>
+          <tr><th>SQL</th><th>结果</th><th>错误</th></tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><code>SELECT * FROM credentials</code></td>
+            <td><span class="badge bad">拒绝</span></td>
+            <td>Access to table 'credentials' is not allowed</td>
+          </tr>
+          <tr>
+            <td><code>SELECT password_hash FROM users</code></td>
+            <td><span class="badge bad">拒绝</span></td>
+            <td>Access to column 'password_hash' is not allowed</td>
+          </tr>
+          <tr>
+            <td><code>EXPLAIN SELECT 1</code></td>
+            <td><span class="badge bad">拒绝</span></td>
+            <td>EXPLAIN statements are not allowed</td>
+          </tr>
+          <tr>
+            <td><code>SELECT id FROM users</code></td>
+            <td><span class="badge ok">通过</span></td>
+            <td>—</td>
+          </tr>
+        </tbody>
+      </table>
+    </section>
+
+    <section class="full">
+      <h2>4. QueryResponse.to_dict() 原始输出</h2>
+      <pre>{
+  "success": true,
+  "generated_sql": "SELECT COUNT(*) AS c FROM orders;",
+  "validation": {
+    "is_valid": true,
+    "is_select": true,
+    "allows_data_modification": false,
+    "uses_blocked_functions": []
+  },
+  "data": {
+    "columns": ["c"],
+    "rows": [{"c": 1284}],
+    "row_count": 1,
+    "execution_time_ms": 0.0
+  },
+  "confidence": 100,
+  "tokens_used": 0
+}</pre>
+      <p class="meta">captured from QueryOrchestrator.execute_query(...).to_dict() — tokens_used 始终存在。</p>
+    </section>
+  </div>
+</body>
+</html>

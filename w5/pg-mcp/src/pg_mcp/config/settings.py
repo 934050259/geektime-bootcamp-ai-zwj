@@ -5,9 +5,9 @@ and type safety. Configuration is loaded from environment variables with
 sensible defaults.
 """
 
-from typing import Literal
+from typing import Literal, Self
 
-from pydantic import Field, SecretStr, field_validator
+from pydantic import Field, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -88,6 +88,17 @@ class SecurityConfig(BaseSettings):
         ],
         description="List of blocked PostgreSQL functions",
     )
+    blocked_tables: list[str] = Field(
+        default_factory=list,
+        description="Table names that must not be queried",
+    )
+    blocked_columns: list[str] = Field(
+        default_factory=list,
+        description="Column names that must not be selected",
+    )
+    allow_explain: bool = Field(
+        default=False, description="Whether EXPLAIN statements are permitted"
+    )
     max_rows: int = Field(default=10000, ge=1, le=100000, description="Maximum rows to return")
     max_execution_time: float = Field(
         default=30.0, ge=1.0, le=300.0, description="Maximum query execution time in seconds"
@@ -99,12 +110,12 @@ class SecurityConfig(BaseSettings):
         default="public", description="Safe search_path to set during query execution"
     )
 
-    @field_validator("blocked_functions", mode="before")
+    @field_validator("blocked_functions", "blocked_tables", "blocked_columns", mode="before")
     @classmethod
-    def parse_blocked_functions(cls, v: str | list[str]) -> list[str]:
+    def parse_comma_separated_list(cls, v: str | list[str]) -> list[str]:
         """Parse comma-separated string or list."""
         if isinstance(v, str):
-            return [f.strip() for f in v.split(",") if f.strip()]
+            return [item.strip() for item in v.split(",") if item.strip()]
         return v
 
 
@@ -163,6 +174,15 @@ class ResilienceConfig(BaseSettings):
     circuit_breaker_timeout: float = Field(
         default=60.0, ge=10.0, le=300.0, description="Circuit breaker timeout in seconds"
     )
+    max_concurrent_queries: int = Field(
+        default=10, ge=1, le=100, description="Max concurrent database query executions"
+    )
+    max_concurrent_llm_calls: int = Field(
+        default=5, ge=1, le=100, description="Max concurrent LLM API calls"
+    )
+    rate_limit_timeout: float = Field(
+        default=30.0, ge=1.0, le=300.0, description="Seconds to wait for a rate-limit slot"
+    )
 
 
 class ObservabilityConfig(BaseSettings):
@@ -195,13 +215,47 @@ class Settings(BaseSettings):
     )
 
     # Nested configurations
+    # `database` preserves DATABASE_* env loading for single-DB deployments.
+    # Prefer `databases` for multi-DB; if empty, it is filled from `database`.
     database: DatabaseConfig = Field(default_factory=DatabaseConfig)
+    databases: list[DatabaseConfig] = Field(
+        default_factory=list,
+        description="Configured databases (multi-DB). Falls back to singular `database`.",
+    )
     openai: OpenAIConfig = Field(default_factory=OpenAIConfig)
     security: SecurityConfig = Field(default_factory=SecurityConfig)
     validation: ValidationConfig = Field(default_factory=ValidationConfig)
     cache: CacheConfig = Field(default_factory=CacheConfig)
     resilience: ResilienceConfig = Field(default_factory=ResilienceConfig)
     observability: ObservabilityConfig = Field(default_factory=ObservabilityConfig)
+
+    @model_validator(mode="after")
+    def _ensure_databases(self) -> Self:
+        """Ensure at least one database is configured and names are unique."""
+        if self.databases:
+            names = [db.name for db in self.databases]
+            if len(names) != len(set(names)):
+                raise ValueError("Database names must be unique")
+            return self
+        object.__setattr__(self, "databases", [self.database])
+        return self
+
+    def get_database_config(self, name: str) -> DatabaseConfig:
+        """Look up database config by name.
+
+        Args:
+            name: Database name.
+
+        Returns:
+            Matching DatabaseConfig.
+
+        Raises:
+            KeyError: If no config matches the name.
+        """
+        for db in self.databases:
+            if db.name == name:
+                return db
+        raise KeyError(f"Database config not found: {name}")
 
     @property
     def is_production(self) -> bool:

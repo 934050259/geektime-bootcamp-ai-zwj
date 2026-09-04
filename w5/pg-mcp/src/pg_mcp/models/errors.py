@@ -7,6 +7,8 @@ and error codes for structured error reporting.
 from enum import StrEnum
 from typing import Any
 
+from pydantic import BaseModel, Field, field_validator
+
 
 class ErrorCode(StrEnum):
     """Standardized error codes for the application."""
@@ -36,25 +38,20 @@ class ErrorCode(StrEnum):
     RESOURCE_EXHAUSTED = "resource_exhausted"
 
 
-class ErrorDetail:
-    """Structured error detail information."""
+class ErrorDetail(BaseModel):
+    """Structured error detail for API responses and exception conversion."""
 
-    def __init__(
-        self,
-        code: ErrorCode,
-        message: str,
-        details: dict[str, Any] | None = None,
-    ) -> None:
-        """Initialize error detail.
+    code: str = Field(..., description="Error code identifier")
+    message: str = Field(..., description="Human-readable error message")
+    details: dict[str, Any] | None = Field(None, description="Additional error context")
 
-        Args:
-            code: Error code identifier.
-            message: Human-readable error message.
-            details: Optional additional context.
-        """
-        self.code = code
-        self.message = message
-        self.details = details or {}
+    @field_validator("code", mode="before")
+    @classmethod
+    def _normalize_code(cls, v: ErrorCode | str) -> str:
+        """Accept ErrorCode enum or string."""
+        if isinstance(v, ErrorCode):
+            return v.value
+        return str(v)
 
     def to_dict(self) -> dict[str, Any]:
         """Convert to dictionary representation.
@@ -71,12 +68,8 @@ class ErrorDetail:
         return result
 
     def __repr__(self) -> str:
-        """String representation of error detail.
-
-        Returns:
-            str: String representation.
-        """
-        return f"ErrorDetail(code={self.code}, message={self.message!r})"
+        """String representation of error detail."""
+        return f"ErrorDetail(code={self.code!r}, message={self.message!r})"
 
 
 class PgMcpError(Exception):

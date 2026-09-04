@@ -346,7 +346,7 @@ class TestQueryResponse:
 
     def test_error_response(self) -> None:
         """Test error response."""
-        from pg_mcp.models.query import ErrorDetail
+        from pg_mcp.models.errors import ErrorDetail
 
         response = QueryResponse(
             success=False,
@@ -358,6 +358,17 @@ class TestQueryResponse:
         assert not response.success
         assert response.error is not None
         assert response.error.code == "sql_parse_error"
+
+    def test_to_dict_always_includes_tokens_used(self) -> None:
+        """tokens_used must be present even when None on the model."""
+        response = QueryResponse(
+            success=True,
+            generated_sql="SELECT 1",
+            tokens_used=None,
+        )
+        result = response.to_dict()
+        assert result["tokens_used"] == 0
+        assert result["success"] is True
 
     def test_sql_only_response(self) -> None:
         """Test response with SQL only (no execution)."""

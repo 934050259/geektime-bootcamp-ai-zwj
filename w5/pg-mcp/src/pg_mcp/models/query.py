@@ -9,6 +9,8 @@ from typing import Any
 
 from pydantic import BaseModel, Field, field_validator
 
+from pg_mcp.models.errors import ErrorDetail
+
 
 class ReturnType(StrEnum):
     """Type of return value requested by the client."""
@@ -136,14 +138,6 @@ class QueryResult(BaseModel):
         return self.model_dump()
 
 
-class ErrorDetail(BaseModel):
-    """Detailed error information."""
-
-    code: str = Field(..., description="Error code identifier")
-    message: str = Field(..., description="Human-readable error message")
-    details: dict[str, Any] | None = Field(None, description="Additional error context")
-
-
 class QueryResponse(BaseModel):
     """Complete query response to client."""
 
@@ -160,16 +154,15 @@ class QueryResponse(BaseModel):
     def to_dict(self) -> dict[str, Any]:
         """Convert response to dictionary for MCP tool return.
 
+        Always includes ``tokens_used`` (defaults to 0 when unset) so clients
+        can rely on a stable response shape.
+
         Returns:
             dict: Dictionary representation compatible with MCP protocol.
         """
-        # Use model_dump but ensure tokens_used is always present
-        result = self.model_dump(exclude_none=False)
-
-        # Ensure tokens_used is always present (use 0 if None)
-        if result.get("tokens_used") is None:
+        result = self.model_dump(exclude_none=True)
+        if "tokens_used" not in result or result.get("tokens_used") is None:
             result["tokens_used"] = 0
-
         return result
 
     @field_validator("data")
@@ -210,11 +203,3 @@ class QueryResponse(BaseModel):
             if not success and v is None:
                 raise ValueError("Error must be present when success is False")
         return v
-
-    def to_dict(self) -> dict[str, Any]:
-        """Convert response to dictionary.
-
-        Returns:
-            dict: Dictionary representation of query response.
-        """
-        return self.model_dump(exclude_none=True)
